@@ -1,0 +1,114 @@
+package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d10000;
+
+import com.electronwill.nightconfig.core.UnmodifiableConfig;
+import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.fml.config.ConfigTracker;
+import net.minecraftforge.fml.config.ModConfig;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+
+/**
+ * 現在ロードされている全MOD(自MOD含む)のForgeConfigSpec数値項目を横断的に見つけ、
+ * RollTableの倍率で値を書き換える/元に戻す。
+ * 書き換えはメモリ上のConfigValueキャッシュのみを変更し、設定ファイル自体への保存は行わない。
+ */
+public final class ConfigMultiplier {
+    private ConfigMultiplier() {
+    }
+
+    /** key("modid|a.b.c") -> サーバー起動時に読み取った元の値。revert用。 */
+    private static final Map<String, Number> ORIGINAL_VALUES = new LinkedHashMap<>();
+
+    public static void forEachNumericLeaf(BiConsumer<String, ForgeConfigSpec.ConfigValue<?>> consumer) {
+        for (Map.Entry<ModConfig.Type, java.util.Set<ModConfig>> entry : ConfigTracker.INSTANCE.configSets().entrySet()) {
+            for (ModConfig modConfig : entry.getValue()) {
+                if (!(modConfig.getSpec() instanceof ForgeConfigSpec spec) || !spec.isLoaded()) {
+                    continue;
+                }
+                walk(modConfig.getModId(), spec.getValues(), List.of(), consumer);
+            }
+        }
+    }
+
+    private static void walk(String modId, UnmodifiableConfig values, List<String> path,
+                              BiConsumer<String, ForgeConfigSpec.ConfigValue<?>> consumer) {
+        values.valueMap().forEach((name, value) -> {
+            List<String> childPath = new ArrayList<>(path);
+            childPath.add(name);
+            if (value instanceof ForgeConfigSpec.ConfigValue<?> configValue) {
+                Object sample = safeGet(configValue);
+                if (sample instanceof Integer || sample instanceof Long || sample instanceof Double) {
+                    consumer.accept(modId + "|" + String.join(".", childPath), configValue);
+                }
+            } else if (value instanceof UnmodifiableConfig nested) {
+                walk(modId, nested, childPath, consumer);
+            }
+        });
+    }
+
+    private static Object safeGet(ForgeConfigSpec.ConfigValue<?> value) {
+        try {
+            return value.get();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** サーバー起動時などに、見つかった全ての数値configへRollTableの倍率を適用する。 */
+    public static void applyAll(RollTable rollTable) {
+        forEachNumericLeaf((key, value) -> applyOne(key, value, rollTable));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void applyOne(String key, ForgeConfigSpec.ConfigValue<?> value, RollTable rollTable) {
+        Number original = ORIGINAL_VALUES.computeIfAbsent(key, k -> (Number) value.get());
+        String[] parts = key.split("\\|", 2);
+        int roll = rollTable.getConfigRoll(parts[0], parts[1]);
+        setMultiplied((ForgeConfigSpec.ConfigValue<Object>) value, original, roll);
+    }
+
+    private static void setMultiplied(ForgeConfigSpec.ConfigValue<Object> value, Number original, int roll) {
+        Object newValue;
+        if (original instanceof Integer i) {
+            newValue = i * roll;
+        } else if (original instanceof Long l) {
+            newValue = l * roll;
+        } else if (original instanceof Double d) {
+            newValue = d * roll;
+        } else {
+            return;
+        }
+        value.set(newValue);
+    }
+
+    /** 特定のconfig項目(modid + ドット区切りpath)だけを再ロールして適用する。見つかれば true。 */
+    public static boolean rerollOne(String modId, String path, RollTable rollTable) {
+        String targetKey = modId + "|" + path;
+        boolean[] found = {false};
+        forEachNumericLeaf((key, value) -> {
+            if (key.equals(targetKey)) {
+                found[0] = true;
+                rollTable.rerollConfigStat(modId, path);
+                applyOne(key, value, rollTable);
+            }
+        });
+        return found[0];
+    }
+
+    /** サーバー停止時に、記録しておいた元の値へ全て戻す。 */
+    public static void revertAll() {
+        forEachNumericLeaf((key, value) -> {
+            Number original = ORIGINAL_VALUES.get(key);
+            if (original != null) {
+                @SuppressWarnings("unchecked")
+                ForgeConfigSpec.ConfigValue<Object> v = (ForgeConfigSpec.ConfigValue<Object>) value;
+                v.set(original);
+            }
+        });
+        ORIGINAL_VALUES.clear();
+    }
+}

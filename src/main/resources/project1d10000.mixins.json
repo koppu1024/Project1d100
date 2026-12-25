@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d10000.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "project1d10000.refmap.json",
+  "mixins": [
+    "BlockStateBaseMixin",
+    "BlockExplosionResistanceMixin"
+  ],
+  "client": [
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}
