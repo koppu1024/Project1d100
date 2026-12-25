@@ -1,4 +1,4 @@
-package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d10000;
+package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.LivingEntity;
@@ -81,6 +81,6 @@ public class ModEventHandlers {
 
     @SubscribeEvent
     public void onRegisterCommands(RegisterCommandsEvent event) {
-        Project1d10000Command.register(event.getDispatcher());
+        Project1d100Command.register(event.getDispatcher());
     }
 }

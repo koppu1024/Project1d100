@@ -1,4 +1,4 @@
-package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d10000;
+package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,7 +26,7 @@ public final class EntityRolls {
     private static final UUID ARMOR_ID = UUID.fromString("5c1b7b8a-1d10-0004-8000-000000000004");
     private static final UUID TOUGHNESS_ID = UUID.fromString("5c1b7b8a-1d10-0005-8000-000000000005");
 
-    private static final String NBT_ROOT = "Project1d10000";
+    private static final String NBT_ROOT = "Project1d100";
     private static final String NBT_DROP = "DropRoll";
     private static final String NBT_XP = "XpRoll";
 
@@ -50,13 +50,13 @@ public final class EntityRolls {
 
     /** 対象の全ステータス(HP・攻撃力・移動速度・防御力・防具強度・ドロップ量・経験値量)を1d100で振り直す。 */
     public static Result reroll(LivingEntity entity) {
-        int hp = applyAttribute(entity, Attributes.MAX_HEALTH, HP_ID, "project1d10000_hp");
+        int hp = applyAttribute(entity, Attributes.MAX_HEALTH, HP_ID, "project1d100_hp");
         Integer attack = entity.getAttribute(Attributes.ATTACK_DAMAGE) != null
-                ? applyAttribute(entity, Attributes.ATTACK_DAMAGE, ATTACK_ID, "project1d10000_attack")
+                ? applyAttribute(entity, Attributes.ATTACK_DAMAGE, ATTACK_ID, "project1d100_attack")
                 : null;
-        int speed = applyAttribute(entity, Attributes.MOVEMENT_SPEED, SPEED_ID, "project1d10000_speed");
-        int armor = applyAttribute(entity, Attributes.ARMOR, ARMOR_ID, "project1d10000_armor");
-        int toughness = applyAttribute(entity, Attributes.ARMOR_TOUGHNESS, TOUGHNESS_ID, "project1d10000_toughness");
+        int speed = applyAttribute(entity, Attributes.MOVEMENT_SPEED, SPEED_ID, "project1d100_speed");
+        int armor = applyAttribute(entity, Attributes.ARMOR, ARMOR_ID, "project1d100_armor");
+        int toughness = applyAttribute(entity, Attributes.ARMOR_TOUGHNESS, TOUGHNESS_ID, "project1d100_toughness");
         entity.setHealth(entity.getMaxHealth());
 
         int drop = roll();
@@ -70,14 +70,14 @@ public final class EntityRolls {
     /** 指定した1項目だけを振り直す。対応しない項目名や、対象が持たない属性(攻撃力が無いmob等)の場合はnull。 */
     public static Integer rerollStat(LivingEntity entity, String stat) {
         Integer result = switch (stat) {
-            case "hp" -> applyAttribute(entity, Attributes.MAX_HEALTH, HP_ID, "project1d10000_hp");
+            case "hp" -> applyAttribute(entity, Attributes.MAX_HEALTH, HP_ID, "project1d100_hp");
             case "attack" -> entity.getAttribute(Attributes.ATTACK_DAMAGE) != null
-                    ? applyAttribute(entity, Attributes.ATTACK_DAMAGE, ATTACK_ID, "project1d10000_attack")
+                    ? applyAttribute(entity, Attributes.ATTACK_DAMAGE, ATTACK_ID, "project1d100_attack")
                     : null;
-            case "speed" -> applyAttribute(entity, Attributes.MOVEMENT_SPEED, SPEED_ID, "project1d10000_speed");
-            case "armor" -> applyAttribute(entity, Attributes.ARMOR, ARMOR_ID, "project1d10000_armor");
+            case "speed" -> applyAttribute(entity, Attributes.MOVEMENT_SPEED, SPEED_ID, "project1d100_speed");
+            case "armor" -> applyAttribute(entity, Attributes.ARMOR, ARMOR_ID, "project1d100_armor");
             case "toughness" ->
-                    applyAttribute(entity, Attributes.ARMOR_TOUGHNESS, TOUGHNESS_ID, "project1d10000_toughness");
+                    applyAttribute(entity, Attributes.ARMOR_TOUGHNESS, TOUGHNESS_ID, "project1d100_toughness");
             case "drop" -> {
                 int r = roll();
                 setRoll(entity, NBT_DROP, r);

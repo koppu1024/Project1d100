@@ -1,4 +1,4 @@
-package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d10000;
+package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -16,7 +16,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * それぞれ個別に1〜100の倍率をロールして記憶する。
  */
 public class RollTable extends SavedData {
-    private static final String DATA_NAME = Project1d10000.MODID + "_rolls";
+    private static final String DATA_NAME = Project1d100.MODID + "_rolls";
 
     private final Map<String, Integer> blockHardnessRolls = new HashMap<>();
     private final Map<String, Integer> blockResistanceRolls = new HashMap<>();

@@ -1,4 +1,4 @@
-package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d10000;
+package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;

@@ -1,10 +1,10 @@
-package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d10000.mixin;
+package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100.mixin;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
-import org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d10000.Project1d10000RollAccess;
+import org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100.Project1d100RollAccess;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,10 +17,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class BlockStateBaseMixin {
 
     @Inject(method = "getDestroySpeed", at = @At("RETURN"), cancellable = true)
-    private void project1d10000$multiplyDestroySpeed(BlockGetter level, BlockPos pos, CallbackInfoReturnable<Float> cir) {
+    private void project1d100$multiplyDestroySpeed(BlockGetter level, BlockPos pos, CallbackInfoReturnable<Float> cir) {
         BlockBehaviour.BlockStateBase self = (BlockBehaviour.BlockStateBase) (Object) this;
         Block block = self.getBlock();
-        int roll = Project1d10000RollAccess.hardnessRoll(block);
+        int roll = Project1d100RollAccess.hardnessRoll(block);
         if (roll != 1) {
             cir.setReturnValue(cir.getReturnValue() * roll);
         }

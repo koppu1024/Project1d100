@@ -1,6 +1,6 @@
-# project1d10000
+# Project1d100
 
-Minecraft Forge 1.20.1 用MOD。
+Minecraft Forge 1.20.1 用MOD。ゲーム内の表示名は「1d100」。
 
 全mob・全ブロックのステータス、そして導入されている他MODのconfig数値まで、
 それぞれ個別に **1d100(1〜100)** の倍率をかけて遊べるようにするMODです。

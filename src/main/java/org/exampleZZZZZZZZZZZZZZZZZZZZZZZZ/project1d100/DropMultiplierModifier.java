@@ -1,4 +1,4 @@
-package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d10000;
+package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;

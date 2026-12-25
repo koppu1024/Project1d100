@@ -1,4 +1,4 @@
-package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d10000;
+package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100;
 
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.block.Block;
@@ -8,8 +8,8 @@ import net.minecraftforge.server.ServerLifecycleHooks;
  * Mixinから倍率テーブルを安全に参照するための入口。
  * 稼働中のサーバー(シングルプレイの内蔵サーバーを含む)が存在しない場合は倍率1(無効)として扱う。
  */
-public final class Project1d10000RollAccess {
-    private Project1d10000RollAccess() {
+public final class Project1d100RollAccess {
+    private Project1d100RollAccess() {
     }
 
     public static int hardnessRoll(Block block) {

@@ -1,4 +1,4 @@
-package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d10000;
+package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -22,8 +22,8 @@ import net.minecraftforge.registries.ForgeRegistries;
  * /1d100 config <modid> <path>        config数値項目を再ロール
  * /1d100 reroll_all                   ワールド全体(百面ダイス右クリックと同じ)を再ロール
  */
-public final class Project1d10000Command {
-    private Project1d10000Command() {
+public final class Project1d100Command {
+    private Project1d100Command() {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -32,17 +32,17 @@ public final class Project1d10000Command {
                 .then(Commands.literal("entity")
                         .then(Commands.argument("target", EntityArgument.entity())
                                 .then(Commands.argument("stat", StringArgumentType.word())
-                                        .executes(Project1d10000Command::rerollEntity))))
+                                        .executes(Project1d100Command::rerollEntity))))
                 .then(Commands.literal("block")
                         .then(Commands.argument("block", ResourceLocationArgument.id())
                                 .then(Commands.argument("stat", StringArgumentType.word())
-                                        .executes(Project1d10000Command::rerollBlock))))
+                                        .executes(Project1d100Command::rerollBlock))))
                 .then(Commands.literal("config")
                         .then(Commands.argument("modid", StringArgumentType.word())
                                 .then(Commands.argument("path", StringArgumentType.greedyString())
-                                        .executes(Project1d10000Command::rerollConfig))))
+                                        .executes(Project1d100Command::rerollConfig))))
                 .then(Commands.literal("reroll_all")
-                        .executes(Project1d10000Command::rerollAllCommand))
+                        .executes(Project1d100Command::rerollAllCommand))
         );
     }
 
