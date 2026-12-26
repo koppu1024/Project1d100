@@ -5,6 +5,7 @@ import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.config.ConfigTracker;
 import net.minecraftforge.fml.config.ModConfig;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,10 +15,25 @@ import java.util.function.BiConsumer;
 /**
  * 現在ロードされている全MOD(自MOD含む)のForgeConfigSpec数値項目を横断的に見つけ、
  * RollTableの倍率で値を書き換える/元に戻す。
- * 書き換えはメモリ上のConfigValueキャッシュのみを変更し、設定ファイル自体への保存は行わない。
+ * 書き換えはConfigValue内部のキャッシュフィールドをリフレクションで直接差し替えることで行い、
+ * {@link ForgeConfigSpec.ConfigValue#set}は使わない。Forgeのconfigは内部的に
+ * AutosaveCommentedFileConfigでラップされており、.set()を呼ぶと即座に設定ファイルへ書き込まれて
+ * しまう(他MODのconfigファイルを書き換えてしまう上、Windowsでのファイルロック競合により
+ * クラッシュすることがあるため)。
  */
 public final class ConfigMultiplier {
     private ConfigMultiplier() {
+    }
+
+    private static final Field CACHED_VALUE_FIELD;
+
+    static {
+        try {
+            CACHED_VALUE_FIELD = ForgeConfigSpec.ConfigValue.class.getDeclaredField("cachedValue");
+            CACHED_VALUE_FIELD.setAccessible(true);
+        } catch (NoSuchFieldException e) {
+            throw new ExceptionInInitializerError(e);
+        }
     }
 
     /** key("modid|a.b.c") -> サーバー起動時に読み取った元の値。revert用。 */
@@ -82,7 +98,16 @@ public final class ConfigMultiplier {
         } else {
             return;
         }
-        value.set(newValue);
+        setCachedValueOnly(value, newValue);
+    }
+
+    /** ファイルへは一切書き込まず、ConfigValueのキャッシュだけを差し替える。 */
+    private static void setCachedValueOnly(ForgeConfigSpec.ConfigValue<?> value, Object newValue) {
+        try {
+            CACHED_VALUE_FIELD.set(value, newValue);
+        } catch (IllegalAccessException e) {
+            throw new RuntimeException("ConfigValueのcachedValueフィールドを書き換えられませんでした", e);
+        }
     }
 
     /** 特定のconfig項目(modid + ドット区切りpath)だけを再ロールして適用する。見つかれば true。 */
@@ -104,9 +129,7 @@ public final class ConfigMultiplier {
         forEachNumericLeaf((key, value) -> {
             Number original = ORIGINAL_VALUES.get(key);
             if (original != null) {
-                @SuppressWarnings("unchecked")
-                ForgeConfigSpec.ConfigValue<Object> v = (ForgeConfigSpec.ConfigValue<Object>) value;
-                v.set(original);
+                setCachedValueOnly(value, original);
             }
         });
         ORIGINAL_VALUES.clear();
