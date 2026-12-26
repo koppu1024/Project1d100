@@ -72,3 +72,31 @@ privateフィールド`cachedValue`をリフレクションで直接差し替え
 - `compileJava`: 成功(警告は既存テンプレート由来のみ)。
 - 実際にMODが混在する環境での再現確認(今回のクラッシュと同条件での再テスト)は未実施。
 - 既に被害を受けた可能性のあるMOD(Avaritia等)のconfigファイルの実害有無はユーザー側で未確認。
+- GitHub Release `v1.0-1d100` にこの時点のjarをアセットとして公開(その後、下記バグ修正を反映して差し替え)。
+
+## 重大バグ修正その2: config倍率適用時のInteger/Longオーバーフロー(2026-12-26)
+### 経緯
+`____vsmod`インスタンスでクリエイティブインベントリを開いた際にクライアント側がクラッシュ
+(`crash-2026-12-26_20.39.11-client.txt`)。`mekanism.api.chemical.ChemicalTankBuilder.createWithValidator`
+が`IllegalArgumentException: Capacity must be at least zero`を投げていた。
+
+### 根本原因
+Mekanismの`ChemicalTankTier.CREATIVE.getStorage()`は、「クリエイティブ(無制限)」を表す目的で
+非常に大きい値がデフォルトになっているForgeConfigSpec由来のLong値(`CachedLongValue`経由)。
+`ConfigMultiplier.setMultiplied()`が数値の意味を考慮せず`original * roll`をそのまま計算していたため、
+roll(1〜100)を掛けた結果がLong型の範囲を超えてオーバーフローし、負の値になっていた。
+Mekanism側は capacity < 0 を検査して例外を投げる実装になっており、そこでクラッシュしていた。
+(Mekanismのclassファイルを逆アセンブルして該当コードを確認済み。project1d100以外にこの挙動を
+説明できる要因は見当たらない)
+
+### 修正内容
+`ConfigMultiplier.setMultiplied()`で、Integer/Longの乗算を`Math.multiplyExact`に変更。
+オーバーフローする項目は`ArithmeticException`を捕捉して倍率を適用せず元の値のまま据え置く。
+Doubleも乗算結果が`Infinity`/`NaN`になる場合は同様に据え置く。
+「無限」を表す意図の巨大なconfig値は、この修正により1d100倍率の対象外になる
+(全config値を漏れなく倍率化する、という元の仕様からは一部後退するが、クラッシュ回避を優先)。
+
+### 対応状況
+- `compileJava`/`build`: 成功。
+- 実際に`____vsmod`環境でクリエイティブインベントリを開いての再現確認は未実施。
+- GitHub Releaseのjarをこの修正を含むビルドに差し替え予定。

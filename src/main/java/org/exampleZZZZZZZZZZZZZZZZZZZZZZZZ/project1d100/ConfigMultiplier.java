@@ -20,6 +20,10 @@ import java.util.function.BiConsumer;
  * AutosaveCommentedFileConfigでラップされており、.set()を呼ぶと即座に設定ファイルへ書き込まれて
  * しまう(他MODのconfigファイルを書き換えてしまう上、Windowsでのファイルロック競合により
  * クラッシュすることがあるため)。
+ * また、「無限」を表す意図で非常に大きい値がデフォルトになっているconfig項目(例:
+ * MekanismのCREATIVEティアのタンク容量)を倍率化するとInteger/Longの桁あふれで負の値になり、
+ * 他MOD側の検証処理がクラッシュする実例があったため、桁あふれが起きる項目は倍率を適用せず
+ * 元の値のまま据え置く。
  */
 public final class ConfigMultiplier {
     private ConfigMultiplier() {
@@ -90,11 +94,23 @@ public final class ConfigMultiplier {
     private static void setMultiplied(ForgeConfigSpec.ConfigValue<Object> value, Number original, int roll) {
         Object newValue;
         if (original instanceof Integer i) {
-            newValue = i * roll;
+            try {
+                newValue = Math.multiplyExact(i, roll);
+            } catch (ArithmeticException overflow) {
+                return;
+            }
         } else if (original instanceof Long l) {
-            newValue = l * roll;
+            try {
+                newValue = Math.multiplyExact(l, (long) roll);
+            } catch (ArithmeticException overflow) {
+                return;
+            }
         } else if (original instanceof Double d) {
-            newValue = d * roll;
+            double multiplied = d * roll;
+            if (Double.isInfinite(multiplied) || Double.isNaN(multiplied)) {
+                return;
+            }
+            newValue = multiplied;
         } else {
             return;
         }
