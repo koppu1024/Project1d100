@@ -215,3 +215,19 @@ MODが追加した分も含め「Attributeで指定できる全ての値」を�
   実際の処理速度は各レシピJSONの`processingTime`や接続されたRPMから計算されており、Mekanism/
   Industrial Foregoingで一旦保留にした「成果物生成量」「資源消費割合」と同種の、レシピ処理コードへ
   の直接のMixinが必要な難易度の高い対応になる。今回は未実装(ユーザー確認待ち)。
+
+## 重大バグ修正その3: CLIENT configまで倍率化していた(2026-12-27)
+- クラッシュレポート`crash-2026-12-27_21.06.36-client.txt`を解析。
+  `com.simibubi.create...OpenConfigButtonHandler.onGuiInit`で
+  `IndexOutOfBoundsException: Index 20 out of bounds for length 5`。
+- Createのjarを`javap`で逆アセンブルし原因を特定: `CClient.ingameMenuConfigButtonRow`
+  (一時停止メニューのConfigボタンを何行目に出すかを指すUIレイアウト用int、config上のデフォルトは
+  `3`、範囲0〜5)を、固定長5件のテキストキー一覧へ`row - 1`でインデックスアクセスしていた。
+  実行時の値が21になっており、`3 × 7 = 21`(7はそのconfig項目への1d100ロール値)と一致。
+  → 自MODの`ConfigMultiplier`が、`ModConfig.Type.CLIENT`(ゲームプレイ数値ではなく、ボタン位置
+  ・ピクセルオフセット等のUIレイアウト専用config)まで無差別に倍率化対象へ含めていたことが原因と断定。
+- 他MOD(Create)自体やその連携コードにバグは無い。原因は完全に自MOD側の倍率化対象範囲の不備。
+- 修正: `ConfigMultiplier.forEachNumericLeaf`で`ModConfig.Type.CLIENT`のconfigSetを
+  スキップするようにし、`COMMON`/`SERVER`のみ倍率化対象とした(同様のUIレイアウト系クラッシュが
+  他MODでも起こり得るため、個別対応ではなく型単位で一括除外)。
+- `./gradlew compileJava`で`BUILD SUCCESSFUL`を確認。実機(`____vsmod`)での再現テストは未実施。

@@ -45,6 +45,14 @@ public final class ConfigMultiplier {
 
     public static void forEachNumericLeaf(BiConsumer<String, ForgeConfigSpec.ConfigValue<?>> consumer) {
         for (Map.Entry<ModConfig.Type, java.util.Set<ModConfig>> entry : ConfigTracker.INSTANCE.configSets().entrySet()) {
+            // CLIENT configはUIレイアウト(メニューのボタン行番号・ピクセルオフセット等)がほとんどで、
+            // ゲームプレイ上の数値ではない。倍率化すると、例えばCreateの
+            // 「メインメニューのConfigボタンを何行目に出すか」という小さなint設定が1d100倍されて
+            // 固定長リストの範囲外を読みに行きIndexOutOfBoundsExceptionでクラッシュする実例があったため、
+            // CLIENT configは対象から除外する(COMMON/SERVERのみ倍率化)。
+            if (entry.getKey() == ModConfig.Type.CLIENT) {
+                continue;
+            }
             for (ModConfig modConfig : entry.getValue()) {
                 if (!(modConfig.getSpec() instanceof ForgeConfigSpec spec) || !spec.isLoaded()) {
                     continue;
