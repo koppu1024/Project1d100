@@ -1,36 +1,49 @@
 package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraftforge.registries.ForgeRegistries;
 
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * mob個体(UUID)ごとの1d100倍率。
- * HP・攻撃力・移動速度・防御力・防具強度はVanillaのAttributeModifier(MULTIPLY_TOTAL)として
- * エンティティのAttributeInstanceに常駐させる(permanentModifierなのでNBTへ自動的に保存される)。
+ * mob・プレイヤー個体(UUID)ごとの1d100倍率。
+ * ForgeRegistries.ATTRIBUTESに登録されている全Attribute(Vanilla・Forge・他MOD問わず、その個体が
+ * 実際に持っているものだけ)をAttributeModifier(MULTIPLY_TOTAL)として常駐させる(permanentModifierな
+ * のでNBTへ自動的に保存される)。「サイズ(scale)」系のAttributeだけは、1d100の生の値だとサイズが
+ * 最大100倍になり破綻するため、roll/10(0.1倍〜10倍)に抑える。
  * ドロップ量・経験値量に対応するAttributeは存在しないため、エンティティのPersistentDataに保存する。
  */
 public final class EntityRolls {
     private EntityRolls() {
     }
 
-    private static final UUID HP_ID = UUID.fromString("5c1b7b8a-1d10-0001-8000-000000000001");
-    private static final UUID ATTACK_ID = UUID.fromString("5c1b7b8a-1d10-0002-8000-000000000002");
-    private static final UUID SPEED_ID = UUID.fromString("5c1b7b8a-1d10-0003-8000-000000000003");
-    private static final UUID ARMOR_ID = UUID.fromString("5c1b7b8a-1d10-0004-8000-000000000004");
-    private static final UUID TOUGHNESS_ID = UUID.fromString("5c1b7b8a-1d10-0005-8000-000000000005");
+    // 旧実装(固定5項目)で使っていたUUID。既存ワールドに残る可能性のある古いmodifierを
+    // 確実に掃除するためだけに保持する(新規ロールは下のidFor()で算出した決定的UUIDを使う)。
+    private static final UUID LEGACY_HP_ID = UUID.fromString("5c1b7b8a-1d10-0001-8000-000000000001");
+    private static final UUID LEGACY_ATTACK_ID = UUID.fromString("5c1b7b8a-1d10-0002-8000-000000000002");
+    private static final UUID LEGACY_SPEED_ID = UUID.fromString("5c1b7b8a-1d10-0003-8000-000000000003");
+    private static final UUID LEGACY_ARMOR_ID = UUID.fromString("5c1b7b8a-1d10-0004-8000-000000000004");
+    private static final UUID LEGACY_TOUGHNESS_ID = UUID.fromString("5c1b7b8a-1d10-0005-8000-000000000005");
 
     private static final String NBT_ROOT = "Project1d100";
     private static final String NBT_DROP = "DropRoll";
     private static final String NBT_XP = "XpRoll";
 
-    public record Result(int hp, Integer attack, int speed, int armor, int toughness, int drop, int xp) {
+    public record Result(Map<Attribute, Integer> attributeRolls, int drop, int xp) {
+        public Integer get(Attribute attribute) {
+            return attributeRolls.get(attribute);
+        }
     }
 
     public static int roll() {
@@ -39,7 +52,7 @@ public final class EntityRolls {
 
     public static boolean isRolled(LivingEntity entity) {
         AttributeInstance hp = entity.getAttribute(Attributes.MAX_HEALTH);
-        return hp != null && hp.getModifier(HP_ID) != null;
+        return hp != null && hp.getModifier(idFor(Attributes.MAX_HEALTH)) != null;
     }
 
     public static void ensureRolled(LivingEntity entity) {
@@ -48,52 +61,69 @@ public final class EntityRolls {
         }
     }
 
-    /** 対象の全ステータス(HP・攻撃力・移動速度・防御力・防具強度・ドロップ量・経験値量)を1d100で振り直す。 */
+    /** 対象が持つ全Attribute・ドロップ量・経験値量を1d100で振り直し、HPを全快させる(百面ダイス・初回スポーン用)。 */
     public static Result reroll(LivingEntity entity) {
-        int hp = applyAttribute(entity, Attributes.MAX_HEALTH, HP_ID, "project1d100_hp");
-        Integer attack = entity.getAttribute(Attributes.ATTACK_DAMAGE) != null
-                ? applyAttribute(entity, Attributes.ATTACK_DAMAGE, ATTACK_ID, "project1d100_attack")
-                : null;
-        int speed = applyAttribute(entity, Attributes.MOVEMENT_SPEED, SPEED_ID, "project1d100_speed");
-        int armor = applyAttribute(entity, Attributes.ARMOR, ARMOR_ID, "project1d100_armor");
-        int toughness = applyAttribute(entity, Attributes.ARMOR_TOUGHNESS, TOUGHNESS_ID, "project1d100_toughness");
-        entity.setHealth(entity.getMaxHealth());
+        return rerollInternal(entity, true);
+    }
+
+    /**
+     * ダメージを与えた/受けた際の自動リロール用。全Attribute・ドロップ量・経験値量を振り直すが、
+     * HPの全快はしない(毎ヒットで全快すると実質無敵になってしまうため)。
+     */
+    public static Result rerollOnDamage(LivingEntity entity) {
+        return rerollInternal(entity, false);
+    }
+
+    private static Result rerollInternal(LivingEntity entity, boolean healToFull) {
+        Map<Attribute, Integer> rolls = new LinkedHashMap<>();
+        for (Attribute attribute : ForgeRegistries.ATTRIBUTES.getValues()) {
+            AttributeInstance instance = entity.getAttribute(attribute);
+            if (instance == null) {
+                continue;
+            }
+            rolls.put(attribute, applyAttribute(entity, attribute));
+        }
+        if (healToFull) {
+            entity.setHealth(entity.getMaxHealth());
+        }
 
         int drop = roll();
         int xp = roll();
         setRoll(entity, NBT_DROP, drop);
         setRoll(entity, NBT_XP, xp);
 
-        return new Result(hp, attack, speed, armor, toughness, drop, xp);
+        return new Result(rolls, drop, xp);
     }
 
-    /** 指定した1項目だけを振り直す。対応しない項目名や、対象が持たない属性(攻撃力が無いmob等)の場合はnull。 */
+    /**
+     * 指定した1項目だけを振り直す。statは"drop"/"xp"、またはAttributeの登録名(例: "minecraft:generic.max_health")。
+     * 対応しない項目名や、対象が持たない属性の場合はnull。
+     */
     public static Integer rerollStat(LivingEntity entity, String stat) {
-        Integer result = switch (stat) {
-            case "hp" -> applyAttribute(entity, Attributes.MAX_HEALTH, HP_ID, "project1d100_hp");
-            case "attack" -> entity.getAttribute(Attributes.ATTACK_DAMAGE) != null
-                    ? applyAttribute(entity, Attributes.ATTACK_DAMAGE, ATTACK_ID, "project1d100_attack")
-                    : null;
-            case "speed" -> applyAttribute(entity, Attributes.MOVEMENT_SPEED, SPEED_ID, "project1d100_speed");
-            case "armor" -> applyAttribute(entity, Attributes.ARMOR, ARMOR_ID, "project1d100_armor");
-            case "toughness" ->
-                    applyAttribute(entity, Attributes.ARMOR_TOUGHNESS, TOUGHNESS_ID, "project1d100_toughness");
-            case "drop" -> {
-                int r = roll();
-                setRoll(entity, NBT_DROP, r);
-                yield r;
-            }
-            case "xp" -> {
-                int r = roll();
-                setRoll(entity, NBT_XP, r);
-                yield r;
-            }
-            default -> null;
-        };
-        if (stat.equals("hp") && result != null) {
+        if (stat.equals("drop")) {
+            int r = roll();
+            setRoll(entity, NBT_DROP, r);
+            return r;
+        }
+        if (stat.equals("xp")) {
+            int r = roll();
+            setRoll(entity, NBT_XP, r);
+            return r;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(stat);
+        Attribute attribute = id == null ? null : ForgeRegistries.ATTRIBUTES.getValue(id);
+        if (attribute == null) {
+            return null;
+        }
+        AttributeInstance instance = entity.getAttribute(attribute);
+        if (instance == null) {
+            return null;
+        }
+        int roll = applyAttribute(entity, attribute);
+        if (attribute == Attributes.MAX_HEALTH) {
             entity.setHealth(entity.getMaxHealth());
         }
-        return result;
+        return roll;
     }
 
     public static int getDropRoll(LivingEntity entity) {
@@ -106,15 +136,51 @@ public final class EntityRolls {
         return root.contains(NBT_XP) ? root.getInt(NBT_XP) : 1;
     }
 
-    private static int applyAttribute(LivingEntity entity, Attribute attribute, UUID id, String name) {
+    private static int applyAttribute(LivingEntity entity, Attribute attribute) {
         AttributeInstance instance = entity.getAttribute(attribute);
         if (instance == null) {
             return 1;
         }
-        instance.removePermanentModifier(id);
+        instance.removePermanentModifier(idFor(attribute));
+        removeLegacyModifier(instance, attribute);
         int roll = roll();
-        instance.addPermanentModifier(new AttributeModifier(id, name, roll - 1, AttributeModifier.Operation.MULTIPLY_TOTAL));
+        double amount = isScaleAttribute(attribute) ? (roll / 10.0) - 1.0 : (double) (roll - 1);
+        instance.addPermanentModifier(new AttributeModifier(idFor(attribute), nameFor(attribute), amount,
+                AttributeModifier.Operation.MULTIPLY_TOTAL));
         return roll;
+    }
+
+    /** 旧実装(固定5項目のみ対応していた頃)の固定UUIDが残っていれば掃除する。 */
+    private static void removeLegacyModifier(AttributeInstance instance, Attribute attribute) {
+        if (attribute == Attributes.MAX_HEALTH) {
+            instance.removePermanentModifier(LEGACY_HP_ID);
+        } else if (attribute == Attributes.ATTACK_DAMAGE) {
+            instance.removePermanentModifier(LEGACY_ATTACK_ID);
+        } else if (attribute == Attributes.MOVEMENT_SPEED) {
+            instance.removePermanentModifier(LEGACY_SPEED_ID);
+        } else if (attribute == Attributes.ARMOR) {
+            instance.removePermanentModifier(LEGACY_ARMOR_ID);
+        } else if (attribute == Attributes.ARMOR_TOUGHNESS) {
+            instance.removePermanentModifier(LEGACY_TOUGHNESS_ID);
+        }
+    }
+
+    /** "サイズ・スケール"系のAttributeかどうかを登録名で判定する(Vanilla 1.20.1には存在しないが、
+     * AttributeFix等のMODが追加する場合に備えた汎用判定。見つからなければ何もしないだけで安全)。 */
+    private static boolean isScaleAttribute(Attribute attribute) {
+        ResourceLocation id = ForgeRegistries.ATTRIBUTES.getKey(attribute);
+        return id != null && id.getPath().toLowerCase(Locale.ROOT).contains("scale");
+    }
+
+    private static UUID idFor(Attribute attribute) {
+        ResourceLocation id = ForgeRegistries.ATTRIBUTES.getKey(attribute);
+        String key = "project1d100:" + (id == null ? attribute.getDescriptionId() : id.toString());
+        return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String nameFor(Attribute attribute) {
+        ResourceLocation id = ForgeRegistries.ATTRIBUTES.getKey(attribute);
+        return "project1d100_" + (id == null ? attribute.getDescriptionId() : id.toString());
     }
 
     private static void setRoll(LivingEntity entity, String key, int value) {

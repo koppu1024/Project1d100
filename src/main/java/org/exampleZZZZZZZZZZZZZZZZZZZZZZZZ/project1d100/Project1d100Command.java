@@ -56,7 +56,8 @@ public final class Project1d100Command {
 
         if (stat.equals("all")) {
             EntityRolls.Result result = EntityRolls.reroll(living);
-            ctx.getSource().sendSuccess(() -> Component.literal(describe(living, result)), true);
+            ctx.getSource().sendSuccess(
+                    () -> ModEventHandlers.describeResult(living.getName().getString() + " : ", result), true);
             return 1;
         }
 
@@ -124,15 +125,5 @@ public final class Project1d100Command {
         ConfigMultiplier.applyAll(table);
         ctx.getSource().sendSuccess(() -> Component.literal("ワールド全体の倍率を再ロールしました。"), true);
         return 1;
-    }
-
-    private static String describe(LivingEntity living, EntityRolls.Result r) {
-        return living.getName().getString() + " : HP×" + r.hp()
-                + " 攻撃力×" + (r.attack() == null ? "-" : r.attack())
-                + " 移動速度×" + r.speed()
-                + " 防御力×" + r.armor()
-                + " 防具強度×" + r.toughness()
-                + " ドロップ×" + r.drop()
-                + " 経験値×" + r.xp();
     }
 }

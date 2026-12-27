@@ -88,29 +88,62 @@ public final class ConfigMultiplier {
         Number original = ORIGINAL_VALUES.computeIfAbsent(key, k -> (Number) value.get());
         String[] parts = key.split("\\|", 2);
         int roll = rollTable.getConfigRoll(parts[0], parts[1]);
-        setMultiplied((ForgeConfigSpec.ConfigValue<Object>) value, original, roll);
+        Direction direction = classifyDirection(parts[0], parts[1]);
+        setMultiplied((ForgeConfigSpec.ConfigValue<Object>) value, original, roll, direction);
     }
 
-    private static void setMultiplied(ForgeConfigSpec.ConfigValue<Object> value, Number original, int roll) {
+    private enum Direction {
+        /** 通常通りroll倍する(貯蔵量・生成量・運搬効率など)。 */
+        MULTIPLY,
+        /** roll分の1にする(エネルギー消費量。rollが大きいほど省エネになる)。 */
+        DIVIDE
+    }
+
+    /**
+     * MekanismのmachineエネルギーCost(usage.*)と、Industrial Foregoingの各機械の
+     * エネルギー消費量(*.powerPerTick / *.powerPerOperation)だけは、ユーザー合意の通り
+     * 「1d100分の1」(DIVIDE)にする。それ以外は通常通りMULTIPLY。
+     */
+    private static Direction classifyDirection(String modId, String path) {
+        if ("mekanism".equals(modId) && (path.equals("usage") || path.startsWith("usage."))) {
+            return Direction.DIVIDE;
+        }
+        if ("industrialforegoing".equals(modId)
+                && (path.endsWith("powerPerTick") || path.endsWith("powerPerOperation"))) {
+            return Direction.DIVIDE;
+        }
+        return Direction.MULTIPLY;
+    }
+
+    private static void setMultiplied(ForgeConfigSpec.ConfigValue<Object> value, Number original, int roll,
+                                       Direction direction) {
         Object newValue;
         if (original instanceof Integer i) {
-            try {
-                newValue = Math.multiplyExact(i, roll);
-            } catch (ArithmeticException overflow) {
-                return;
+            if (direction == Direction.DIVIDE) {
+                newValue = i / roll;
+            } else {
+                try {
+                    newValue = Math.multiplyExact(i, roll);
+                } catch (ArithmeticException overflow) {
+                    return;
+                }
             }
         } else if (original instanceof Long l) {
-            try {
-                newValue = Math.multiplyExact(l, (long) roll);
-            } catch (ArithmeticException overflow) {
-                return;
+            if (direction == Direction.DIVIDE) {
+                newValue = l / roll;
+            } else {
+                try {
+                    newValue = Math.multiplyExact(l, (long) roll);
+                } catch (ArithmeticException overflow) {
+                    return;
+                }
             }
         } else if (original instanceof Double d) {
-            double multiplied = d * roll;
-            if (Double.isInfinite(multiplied) || Double.isNaN(multiplied)) {
+            double result = direction == Direction.DIVIDE ? d / roll : d * roll;
+            if (Double.isInfinite(result) || Double.isNaN(result)) {
                 return;
             }
-            newValue = multiplied;
+            newValue = result;
         } else {
             return;
         }

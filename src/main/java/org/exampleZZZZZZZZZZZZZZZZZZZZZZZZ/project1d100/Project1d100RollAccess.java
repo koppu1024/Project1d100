@@ -22,6 +22,20 @@ public final class Project1d100RollAccess {
         return table == null ? 1 : table.getBlockResistanceRoll(block);
     }
 
+    /** Industrial ForegoingのInfinity Nuke起爆範囲に使う倍率。RollTableの「config」ロール枠を間借りする。 */
+    public static int infinityNukeRadiusRoll() {
+        RollTable table = resolveTable();
+        return table == null ? 1 : table.getConfigRoll("industrialforegoing", "infinity_nuke_radius");
+    }
+
+    /** Infinity Nukeが起爆する瞬間に呼ばれ、起爆範囲の倍率をその場で振り直す。 */
+    public static void rerollInfinityNukeRadius() {
+        RollTable table = resolveTable();
+        if (table != null) {
+            table.rerollConfigStat("industrialforegoing", "infinity_nuke_radius");
+        }
+    }
+
     private static RollTable resolveTable() {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         if (server == null) {

@@ -100,3 +100,63 @@ Doubleも乗算結果が`Infinity`/`NaN`になる場合は同様に据え置く�
 - `compileJava`/`build`: 成功。
 - 実際に`____vsmod`環境でクリエイティブインベントリを開いての再現確認は未実施。
 - GitHub Releaseのjarをこの修正を含むビルドに差し替え予定。
+
+## Mekanism/Industrial Foregoing個別対応(2026-12-26)
+ユーザー要望: Mekanismの機械エネルギー消費量だけは1d100分の1、資源運搬効率(物流トランスポーター)・
+汲み上げ効率(メカニカルパイプ)は通常通りの倍率対象、Industrial Foregoingのinfinity nuke起爆範囲を
+1d100倍。実際のconfigファイル・バイトコードを調査して対応。
+
+- `ConfigMultiplier`に`Direction`(MULTIPLY/DIVIDE)を追加。Mekanismの`usage.*`(machine-usage.toml、
+  機械エネルギー消費量)とIndustrial Foregoingの`*.powerPerTick`/`*.powerPerOperation`だけDIVIDE
+  (roll分の1)、それ以外(貯蔵量・発電量・資源消費量・`tiers.toml`の物流トランスポーター/メカニカル
+  パイプのpullAmount等)は既存通りMULTIPLY。パターンマッチなのでMOD固有のハードコードリストは不要。
+- Industrial Foregoingの`ItemInfinityNuke.getRadius()`は起爆範囲がconfigではなくJavaコード内の
+  計算値(装填燃料量とティアから算出)だったため、ConfigMultiplierでは対応不可。新規に
+  `project1d100-compat.mixins.json`(required: false)という2本目のMixin設定を追加し、
+  `InfinityNukeRadiusMixin`で起爆範囲の戻り値を倍率化。Industrial Foregoing未導入環境では
+  `@Mixin(targets="...")`のクラスが見つからずWARNログのみで安全にスキップされることを実機確認済み。
+- Mixinアノテーションプロセッサがtargets文字列のクラスを解決できるよう、
+  `./libs/industrial-foregoing-1.20.1-3.5.22.jar`を手動配置してcompileOnly依存に追加(gitには
+  含めない。他環境でビルドする場合は同じjarを`libs/`に置く必要がある)。
+
+## 既存システムの拡張(2026-12-27)
+ユーザー要望: ダメージを与える/受けるたびに1d100再ロール、対象にプレイヤーも含める、Vanilla/Forge/他
+MODが追加した分も含め「Attributeで指定できる全ての値」を対象に、サイズ(scale)系だけは1d100÷10に
+抑える、百面ダイスの表示にも反映、Infinity Nukeの起爆範囲は起爆するたびに再ロール。
+
+- `EntityRolls`を全面改修。固定5項目(HP/攻撃力/移動速度/防御力/防具強度)のハードコードをやめ、
+  `ForgeRegistries.ATTRIBUTES`に登録されている全Attribute(Vanilla・Forge・他MOD問わず)のうち、
+  対象が実際に持っているものだけをAttributeModifier(MULTIPLY_TOTAL)でロールする設計に変更。
+  AttributeごとのUUIDは`UUID.nameUUIDFromBytes("project1d100:" + 登録名)`で決定的に算出(固定値の
+  配列を増やし続けなくて済む)。登録名に"scale"を含むAttributeだけは特別扱いで、通常の`roll-1`では
+  なく`roll/10 - 1`を使う(最大100倍だとサイズが破綻するため0.1倍〜10倍に抑える)。旧実装の固定UUID
+  (HP/攻撃力/速度/防御力/防具強度用)は、既存ワールドに残っている場合に備えて念のため掃除している。
+  Vanilla 1.20.1自体にはscale属性は存在しないため、AttributeFix等が追加する環境でのみ発動する
+  (汎用パターンマッチなのでproject1d100側にそのMODへの直接依存は無い)。
+- `EntityJoinLevelEvent`のプレイヤー除外を撤廃し、プレイヤーも初回参加時にロールされるようにした
+  (`ensureRolled`が既存ロール済みかを判定するので、ログイン/次元移動のたびに再ロールされることはない)。
+- `LivingHurtEvent`を新規購読し、ダメージを受けた側・与えた側(ダメージソースにエンティティがいれば)
+  両方の全Attributeを自動的に振り直す(`EntityRolls.rerollOnDamage`)。百面ダイス左クリックや
+  `/1d100 entity ... all`とは別に、こちらはHPを全快させない(毎ヒットで全快すると実質無敵になって
+  しまうため、ユーザーに確認せず安全側の判断で変更。要相談)。
+- 百面ダイス左クリック時のチャット表示・`/1d100 entity <対象> all`の表示を、固定5項目の文字列連結
+  から、ロールされた全Attributeを動的に列挙する`ModEventHandlers.describeResult`に統一。
+- `/1d100 entity <対象> <ステータス>`の`<ステータス>`引数は、"drop"/"xp"に加えて任意のAttribute
+  登録名(例: "minecraft:generic.max_health")を直接指定できるよう汎用化(短縮エイリアスは無し)。
+- Industrial Foregoingの互換Mixinに`InfinityNukeDetonateRerollMixin`を追加。`InfinityNukeEntity`の
+  tick(SRG名`m_8119_`)内で実際に爆発処理(`ProcessExplosion`のコンストラクタ呼び出し)が始まる直前に
+  割り込み、起爆範囲の倍率をその場で再ロールする(`@At(value="INVOKE", target=...)`でコンストラクタ
+  呼び出しそのものを対象にしており、バイトコードのローカル変数位置に依存しない安全な実装)。
+
+### 対応状況
+- `compileJava`/`build`: 成功(Mixinアノテーションプロセッサの警告のみ、エラーなし)。
+- `gradlew runServer`(project1d100単体、Industrial Foregoing等の他MOD無し環境)で`Done (122.627s)!`
+  まで到達することを確認。互換Mixin2点は対象クラスが見つからずWARNログのみで安全にスキップされる
+  ことも確認。
+- 以下は未検証:
+  - ダメージ時リロールの実際のゲームプレイでの体感(大量の同時被弾・対多数mob戦での負荷含む)
+  - プレイヤー自身への初回ロール・持ち越しの実際の動作
+  - サイズ(scale)属性を実際に持つMOD(AttributeFix等)環境での÷10挙動
+  - Industrial Foregoing導入環境でのInfinity Nuke起爆範囲倍率・起爆毎リロールの実際の動作
+- Iron's Spell'n Spellbook・L2 Hostility・ProjectE・Create連携、新規アクセサリー3種は未着手
+  (ユーザーの指示により今回は既存システムの拡張のみ実施)。

@@ -1,22 +1,29 @@
 package org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingExperienceDropEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
+import java.util.Map;
+
 /**
- * 1d10000倍率システムのイベント配線。
- * ・mobが世界に加わったら個体ごとの倍率をロールする
+ * 1d100倍率システムのイベント配線。
+ * ・mob/プレイヤーが世界に加わったら個体ごとの倍率をロールする(初回のみ。以後は持ち越し)
  * ・経験値ドロップに個体の倍率をかける
- * ・百面ダイスで対象を攻撃(左クリック)したら、攻撃を止めてその対象だけ振り直す
+ * ・ダメージを与えた/受けた側、双方の全Attributeを毎回振り直す(HPの全快はしない)
+ * ・百面ダイスで対象を攻撃(左クリック)したら、攻撃を止めてその対象だけ振り直す(こちらはHP全快あり)
  * ・サーバー起動時に全MODのconfig数値へ倍率を適用し、停止時に元へ戻す
  * ・/1d100 コマンドを登録する
  */
@@ -27,8 +34,20 @@ public class ModEventHandlers {
         if (event.getLevel().isClientSide()) {
             return;
         }
-        if (event.getEntity() instanceof LivingEntity living && !(living instanceof Player)) {
+        if (event.getEntity() instanceof LivingEntity living) {
             EntityRolls.ensureRolled(living);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLivingHurt(LivingHurtEvent event) {
+        if (event.getEntity().level().isClientSide) {
+            return;
+        }
+        EntityRolls.rerollOnDamage(event.getEntity());
+        Entity attackerEntity = event.getSource().getEntity();
+        if (attackerEntity instanceof LivingEntity attacker && attacker != event.getEntity()) {
+            EntityRolls.rerollOnDamage(attacker);
         }
     }
 
@@ -56,16 +75,18 @@ public class ModEventHandlers {
 
         event.setCanceled(true);
         EntityRolls.Result result = EntityRolls.reroll(target);
-        player.displayClientMessage(Component.literal(
-                target.getName().getString() + " に百面ダイスを振り直した! "
-                        + "HP×" + result.hp()
-                        + " 攻撃力×" + (result.attack() == null ? "-" : result.attack())
-                        + " 移動速度×" + result.speed()
-                        + " 防御力×" + result.armor()
-                        + " 防具強度×" + result.toughness()
-                        + " ドロップ×" + result.drop()
-                        + " 経験値×" + result.xp()
-        ), false);
+        player.displayClientMessage(describeResult(target.getName().getString() + " に百面ダイスを振り直した! ", result), false);
+    }
+
+    /** EntityRolls.Resultの全Attribute・ドロップ・経験値ロールを並べたChat Componentを組み立てる。 */
+    static MutableComponent describeResult(String prefix, EntityRolls.Result result) {
+        MutableComponent message = Component.literal(prefix);
+        for (Map.Entry<Attribute, Integer> entry : result.attributeRolls().entrySet()) {
+            message = message.append(Component.translatable(entry.getKey().getDescriptionId()))
+                    .append(Component.literal("×" + entry.getValue() + " "));
+        }
+        message = message.append(Component.literal("ドロップ×" + result.drop() + " 経験値×" + result.xp()));
+        return message;
     }
 
     @SubscribeEvent
