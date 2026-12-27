@@ -39,8 +39,18 @@ public final class EntityRolls {
     private static final String NBT_ROOT = "Project1d100";
     private static final String NBT_DROP = "DropRoll";
     private static final String NBT_XP = "XpRoll";
+    private static final String NBT_COOLDOWN = "CooldownRoll";
 
-    public record Result(Map<Attribute, Integer> attributeRolls, int drop, int xp) {
+    /**
+     * Iron's Spells 'n SpellbooksのCOOLDOWN_REDUCTION属性は、通常のMULTIPLY_TOTALロールを
+     * 適用すると同MOD内蔵のsoft-cap計算式と絡んで「1d100分の1」という単純な効果から大きく
+     * ズレてしまう(詳細はWORKLOG参照)。そのため汎用ロール対象からは除外し、専用の
+     * cooldownRoll(下記)とcompat Mixinで直接「1d100分の1」を実現する。
+     */
+    private static final ResourceLocation EXCLUDED_IRONS_SPELLBOOKS_COOLDOWN =
+            new ResourceLocation("irons_spellbooks", "cooldown_reduction");
+
+    public record Result(Map<Attribute, Integer> attributeRolls, int drop, int xp, int cooldown, Integer l2Level) {
         public Integer get(Attribute attribute) {
             return attributeRolls.get(attribute);
         }
@@ -77,6 +87,9 @@ public final class EntityRolls {
     private static Result rerollInternal(LivingEntity entity, boolean healToFull) {
         Map<Attribute, Integer> rolls = new LinkedHashMap<>();
         for (Attribute attribute : ForgeRegistries.ATTRIBUTES.getValues()) {
+            if (isExcludedFromGenericRoll(attribute)) {
+                continue;
+            }
             AttributeInstance instance = entity.getAttribute(attribute);
             if (instance == null) {
                 continue;
@@ -89,10 +102,21 @@ public final class EntityRolls {
 
         int drop = roll();
         int xp = roll();
+        int cooldown = roll();
         setRoll(entity, NBT_DROP, drop);
         setRoll(entity, NBT_XP, xp);
+        setRoll(entity, NBT_COOLDOWN, cooldown);
 
-        return new Result(rolls, drop, xp);
+        Integer l2Level = L2HostilityIntegration.isLoaded()
+                ? L2HostilityIntegration.multiplyLevel(entity, roll())
+                : null;
+
+        return new Result(rolls, drop, xp, cooldown, l2Level);
+    }
+
+    private static boolean isExcludedFromGenericRoll(Attribute attribute) {
+        ResourceLocation id = ForgeRegistries.ATTRIBUTES.getKey(attribute);
+        return EXCLUDED_IRONS_SPELLBOOKS_COOLDOWN.equals(id);
     }
 
     /**
@@ -109,6 +133,14 @@ public final class EntityRolls {
             int r = roll();
             setRoll(entity, NBT_XP, r);
             return r;
+        }
+        if (stat.equals("cooldown")) {
+            int r = roll();
+            setRoll(entity, NBT_COOLDOWN, r);
+            return r;
+        }
+        if (stat.equals("l2level")) {
+            return L2HostilityIntegration.isLoaded() ? L2HostilityIntegration.multiplyLevel(entity, roll()) : null;
         }
         ResourceLocation id = ResourceLocation.tryParse(stat);
         Attribute attribute = id == null ? null : ForgeRegistries.ATTRIBUTES.getValue(id);
@@ -134,6 +166,12 @@ public final class EntityRolls {
     public static int getXpRoll(LivingEntity entity) {
         CompoundTag root = entity.getPersistentData().getCompound(NBT_ROOT);
         return root.contains(NBT_XP) ? root.getInt(NBT_XP) : 1;
+    }
+
+    /** Iron's Spells 'n Spellbooks等、クールダウンを「1d100分の1」にする互換Mixinが参照する。 */
+    public static int getCooldownRoll(LivingEntity entity) {
+        CompoundTag root = entity.getPersistentData().getCompound(NBT_ROOT);
+        return root.contains(NBT_COOLDOWN) ? root.getInt(NBT_COOLDOWN) : 1;
     }
 
     private static int applyAttribute(LivingEntity entity, Attribute attribute) {

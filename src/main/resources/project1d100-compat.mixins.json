@@ -6,7 +6,8 @@
   "refmap": "project1d100-compat.refmap.json",
   "mixins": [
     "InfinityNukeRadiusMixin",
-    "InfinityNukeDetonateRerollMixin"
+    "InfinityNukeDetonateRerollMixin",
+    "IronsSpellsCooldownMixin"
   ],
   "client": [
   ],

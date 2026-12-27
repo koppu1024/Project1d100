@@ -160,3 +160,58 @@ MODが追加した分も含め「Attributeで指定できる全ての値」を�
   - Industrial Foregoing導入環境でのInfinity Nuke起爆範囲倍率・起爆毎リロールの実際の動作
 - Iron's Spell'n Spellbook・L2 Hostility・ProjectE・Create連携、新規アクセサリー3種は未着手
   (ユーザーの指示により今回は既存システムの拡張のみ実施)。
+
+## 他MOD連携(2026-12-27、ユーザー指定の順: Iron's Spells → L2 Hostility → ProjectE → Create)
+実際のjarファイル(`____vsmod/mods`にユーザーが追加)を逆アセンブルして調査・実装。
+
+### Iron's Spells 'n Spellbooks
+- `MAX_MANA`・`SPELL_POWER`・各属性別`XXX_SPELL_POWER`(fire/ice/lightning/holy/ender/blood/
+  evocation/nature/eldritch)は全て`ForgeRegistries.ATTRIBUTES`に登録された通常のAttribute
+  (base値1.0または100.0のMagicPercentAttribute/MagicRangedAttribute)だったため、既存の
+  `EntityRolls`の汎用Attributeロール機構だけで自動的に「マナ量1d100倍」「全属性の魔法威力倍率
+  1d100倍」が実現される(追加コード不要)。
+- `COOLDOWN_REDUCTION`属性だけは例外。逆アセンブルの結果、`Utils.applyCooldownReduction(int,
+  LivingEntity)`が`finalCooldown = base * (2.0 - softCapFormula(attributeValue))`という
+  soft-cap計算式を使っており、通常のMULTIPLY_TOTALロールを適用すると「1d100分の1」とは
+  全く異なる非線形の効果になってしまうことが分かった。そのため`EntityRolls`でこの属性を
+  汎用ロール対象から除外し(`EXCLUDED_IRONS_SPELLBOOKS_COOLDOWN`)、代わりに個体ごとの専用ロール
+  (`EntityRolls.getCooldownRoll`)を持たせ、`applyCooldownReduction`の戻り値(最終クールダウン
+  tick数)をその専用ロールでそのまま割る互換Mixin(`IronsSpellsCooldownMixin`)を追加して、文字通り
+  「1d100分の1」を実現した。
+- Mixinアノテーションプロセッサがtargets文字列のクラスを解決できるよう、
+  `./libs/irons_spellbooks-1.20.1-3.16.5.jar`をcompileOnly依存に追加(gitには含めない)。
+
+### L2 Hostility
+- mobレベルはForgeのCapability(`dev.xkmc.l2hostility.content.capability.mob.MobTraitCap`、
+  `getLevel()`/`setLevel(entity, level)`/`clampLevel(entity, level)`という公開メソッドを持つ)
+  で管理されていた。Mixinは使わず、通常のJavaコードでこのCapability APIを直接呼び出すだけの
+  `L2HostilityIntegration`クラスを新設(`ModList.get().isLoaded("l2hostility")`で未導入時は
+  何もしない)。
+- 単純に「現在のレベル×roll」を毎回計算すると、ダメージ時リロール等で呼ばれるたびに複利的に
+  増加してしまう(ConfigMultiplierで以前修正したのと同種のバグになる)ため、初回だけ「元のレベル」
+  をエンティティのPersistentDataに記録し、以後は常にその元レベル基準で計算し直す設計にした。
+- `./libs/l2hostility-2.5.19.jar`と、その依存である`./libs/l2library-2.5.8.jar`をcompileOnly
+  依存に追加(gitには含めない)。
+- L2 Hostility自身の初期化(`MobTraitCap.isInitialized()`)が完了する前にこちらの処理が走ると
+  何もしない(Capability未初期化のため)。EntityJoinLevelEvent時点では間に合わない可能性があり、
+  その場合は次のダメージ時リロール(頻繁に発生する)で改めて試みられる設計だが、一度も戦闘に
+  巻き込まれないmobでは初期化タイミング次第で反映されない可能性がある(未検証・既知の制約)。
+
+### ProjectE
+- `mods`フォルダに入っていた`teamprojecte-1.20.1-1.1.4.jar`はProjectE本体ではなく、本体
+  (modid "projecte"、mandatory dependency)に依存する小さなチーム間EMC/知識共有アドオンだった。
+  EMC値を操作するには本体のjarが必要なため、ユーザーの判断で一旦後回しにしてCreateを先に実施。
+
+### Create
+- `com.simibubi.create.infrastructure.config.CStress`が、ブロックごとの応力消費量(impacts)・
+  応力供給量(capacities)を通常の`ForgeConfigSpec.ConfigValue<Double>`として登録していることを
+  確認(内部的にはCreate独自の`ConfigBase`ラッパー経由だが、根底は素のForgeConfigSpecなので
+  `ConfigMultiplier`の走査ロジックからは見える)。つまり「各機械の消費SU」「原動機の生産SU」は
+  **追加コード無しで既存の`ConfigMultiplier`がそのまま倍率化する**(Createは消費側もユーザー指定
+  通りDIVIDEではなくMULTIPLYのままでよいため、`classifyDirection`の変更も不要)。
+- 「加工速度」については、Create内のconfigクラス(`CKinetics`等)を一通り確認したが、「レシピの
+  処理速度」を直接表す単純な倍率設定は見当たらなかった(`mediumSpeed`/`fastSpeed`等はRPM閾値で
+  あり、ここを倍率化すると逆に「速い」判定に必要なRPMが上がってしまい意図と逆効果になりかねない)。
+  実際の処理速度は各レシピJSONの`processingTime`や接続されたRPMから計算されており、Mekanism/
+  Industrial Foregoingで一旦保留にした「成果物生成量」「資源消費割合」と同種の、レシピ処理コードへ
+  の直接のMixinが必要な難易度の高い対応になる。今回は未実装(ユーザー確認待ち)。

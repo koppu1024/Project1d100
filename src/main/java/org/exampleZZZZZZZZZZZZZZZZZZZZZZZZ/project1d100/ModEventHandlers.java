@@ -85,7 +85,9 @@ public class ModEventHandlers {
             message = message.append(Component.translatable(entry.getKey().getDescriptionId()))
                     .append(Component.literal("×" + entry.getValue() + " "));
         }
-        message = message.append(Component.literal("ドロップ×" + result.drop() + " 経験値×" + result.xp()));
+        message = message.append(Component.literal(
+                "ドロップ×" + result.drop() + " 経験値×" + result.xp() + " 魔法クールダウン1/" + result.cooldown()
+                        + (result.l2Level() == null ? "" : " L2レベル×" + result.l2Level())));
         return message;
     }
 

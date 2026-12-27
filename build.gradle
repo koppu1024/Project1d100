@@ -168,11 +168,16 @@ dependencies {
 
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 
-    // Industrial Foregoingへの互換Mixin(project1d100-compat.mixins.json)がtargets文字列で参照する
-    // クラスをMixinアノテーションプロセッサが解決できるようにするためだけのcompileOnly依存。
-    // 実行時にはバンドルされず、Industrial Foregoingが導入されていなくても問題ない(required: false)。
-    // ./libs/industrial-foregoing-1.20.1-3.5.22.jar を手動で配置する必要がある(gitには含めない)。
+    // Industrial Foregoing/Iron's Spells 'n Spellbooksへの互換Mixin(project1d100-compat.mixins.json)が
+    // targets文字列で参照するクラスをMixinアノテーションプロセッサが解決できるようにするためだけの
+    // compileOnly依存。実行時にはバンドルされず、それぞれのMODが導入されていなくても問題ない
+    // (required: false)。./libs/ 以下に各jarを手動で配置する必要がある(gitには含めない)。
     compileOnly files('libs/industrial-foregoing-1.20.1-3.5.22.jar')
+    compileOnly files('libs/irons_spellbooks-1.20.1-3.16.5.jar')
+    // L2 Hostilityのmobレベル連携(通常のJavaコードでCapability APIを呼ぶだけでMixinは使わないが、
+    // コンパイル時にMobTraitCap型を解決するために必要。l2hostilityはl2libraryに依存している)
+    compileOnly files('libs/l2hostility-2.5.19.jar')
+    compileOnly files('libs/l2library-2.5.8.jar')
 
 }
 
