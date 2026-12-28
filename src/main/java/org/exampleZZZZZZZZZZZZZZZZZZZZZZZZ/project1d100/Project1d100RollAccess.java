@@ -36,6 +36,33 @@ public final class Project1d100RollAccess {
         }
     }
 
+    /**
+     * Mekanismの加工機(OneInputCachedRecipe/TwoInputCachedRecipeベースの機種全般)の成果物生成量に
+     * 掛ける倍率。個別レシピ単位ではなく、Mekanism全体で共通の倍率(「config」ロール枠を間借り)。
+     */
+    public static int mekanismOutputRoll() {
+        RollTable table = resolveTable();
+        return table == null ? 1 : table.getConfigRoll("mekanism", "processing_output");
+    }
+
+    /**
+     * Mekanismの加工機が加工時に消費する資源の量を、このロール値(1〜100)を「%」として解釈し、
+     * 元の消費量にこの割合を掛けて減らす(roll=100なら変化なし、roll=1ならほぼ消費しない)。
+     */
+    public static int mekanismInputReductionRoll() {
+        RollTable table = resolveTable();
+        return table == null ? 100 : table.getConfigRoll("mekanism", "processing_input_reduction");
+    }
+
+    /**
+     * Createの加工レシピ(ProcessingRecipe全般: Crushing/Milling/Mixing/Pressing等)の所要tickを
+     * この倍率で割る(rollが大きいほど速く終わる = 「加工速度」上昇)。
+     */
+    public static int createProcessingSpeedRoll() {
+        RollTable table = resolveTable();
+        return table == null ? 1 : table.getConfigRoll("create", "processing_speed");
+    }
+
     private static RollTable resolveTable() {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         if (server == null) {

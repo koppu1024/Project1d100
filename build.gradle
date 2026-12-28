@@ -178,6 +178,11 @@ dependencies {
     // コンパイル時にMobTraitCap型を解決するために必要。l2hostilityはl2libraryに依存している)
     compileOnly files('libs/l2hostility-2.5.19.jar')
     compileOnly files('libs/l2library-2.5.8.jar')
+    // Mekanismの加工レシピ(成果物生成量・資源消費割合)Mixin用に、IInputHandler/IOutputHandler等の
+    // mekanism.api型をコンパイル時に解決するために必要。
+    compileOnly files('libs/Mekanism-1.20.1-10.4.16.80.jar')
+    // Createの加工レシピ(加工速度)Mixin用に、ProcessingRecipe型をコンパイル時に解決するために必要。
+    compileOnly files('libs/create-1.20.1-6.0.8.jar')
 
 }
 

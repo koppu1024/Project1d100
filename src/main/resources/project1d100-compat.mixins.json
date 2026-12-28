@@ -7,7 +7,10 @@
   "mixins": [
     "InfinityNukeRadiusMixin",
     "InfinityNukeDetonateRerollMixin",
-    "IronsSpellsCooldownMixin"
+    "IronsSpellsCooldownMixin",
+    "MekanismOneInputCachedRecipeMixin",
+    "MekanismTwoInputCachedRecipeMixin",
+    "CreateProcessingDurationMixin"
   ],
   "client": [
   ],

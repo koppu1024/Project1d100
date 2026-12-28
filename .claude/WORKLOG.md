@@ -231,3 +231,64 @@ MODが追加した分も含め「Attributeで指定できる全ての値」を�
   スキップするようにし、`COMMON`/`SERVER`のみ倍率化対象とした(同様のUIレイアウト系クラッシュが
   他MODでも起こり得るため、個別対応ではなく型単位で一括除外)。
 - `./gradlew compileJava`で`BUILD SUCCESSFUL`を確認。実機(`____vsmod`)での再現テストは未実施。
+
+## Mekanism/Industrial Foregoing/Createの保留分(加工速度・成果物生成量・資源消費割合)に着手(2026-12-28)
+
+### Mekanism: 成果物生成量・資源消費割合
+- Mekanismの加工機は`mekanism.api.recipes.cache.OneInputCachedRecipe`/`TwoInputCachedRecipe`という
+  共通クラス(粉砕・濃縮・精錬・コンバイナ・化学注入室等、大半の機種がこの2クラスのどちらかを使う)を
+  `javap`で解析し、共通の挿入点を発見:
+  - `outputGetter`(`Function`/`BiFunction`、コンストラクタ引数): 入力から成果物スタックを計算する
+    関数。この戻り値がそのまま「空き容量チェック」と「実際に生成する処理」の両方に使われるため、
+    ここをラップしてスタック量を倍率化すれば、容量チェックと実際の生成が常に整合する(片方だけ倍率化
+    して容量不足で消失する、といった不整合が起きない)。
+  - `inputHandler`/`secondaryInputHandler`(`IInputHandler`、コンストラクタ引数):
+    `getRecipeInput()`の戻り値(1回の操作あたりの消費量)をラップしてスタック量を割合で減らす。
+    `use()`で実際に消費される量も、既に減らされた値がそのまま流れるため整合する。
+  - 両方とも、コンストラクタ実行直後(`@Inject(method="<init>", at=@At("RETURN"))`)に
+    `private final`フィールドをリフレクションで直接差し替える方式(`ConfigMultiplier`が
+    `ConfigValue.cachedValue`を直接差し替えるのと同じ手法)を採用。Mixinの`@ModifyVariable`による
+    コンストラクタ引数差し替えより、既存の実績ある手法を踏襲する方が安全と判断。
+  - 倍率は個別レシピ単位ではなく、Mekanism全体で共通の1つのロール(`mekanism|processing_output`
+    (MULTIPLY)、`mekanism|processing_input_reduction`(roll=1〜100を「%」として解釈し、元の消費量に
+    この割合を掛けて減らす))を使う。既存の`config`ロール枠を間借りしており、
+    `/1d100 config mekanism processing_output`等で個別に再ロールも可能。
+  - 対応する出力/入力の型はItemStack・FluidStack・ChemicalStackのみ(`MekanismRecipeScaling.java`)。
+    `ElectrolysisRecipe`の複合出力(`ElectrolysisRecipeOutput`)や`SawmillRecipe.ChanceOutput`等の
+    複合型は倍率化の対象外(安全側に倒し、クラッシュやアイテム消失よりも「効果が及ばない」方を優先)。
+  - `RotaryCachedRecipe`・`PressurizedReactionCachedRecipe`・`ChemicalChemicalToChemicalCachedRecipe`
+    ・`ChemicalCrystallizerCachedRecipe`・`ChemicalDissolutionCachedRecipe`・
+    `ItemStackConstantChemicalToItemStackCachedRecipe`等、OneInput/TwoInput以外の少数派の
+    CachedRecipeサブクラスは今回は未対応(汎用ベストエフォート)。
+
+### Create: 加工速度
+- `com.simibubi.create.content.processing.recipe.ProcessingRecipe`(Crushing/Milling/Mixing/
+  Pressing/Cutting/Deploying/Filling/Draining等、Create加工系レシピ全般の共通基底)の
+  `getProcessingDuration()`(所要tick数を返すだけの単純なgetter)をMixinで直接書き換え、
+  Create全体で共通の1ロール(`create|processing_speed`)で割ることで「加工速度」を実現。
+  rollが大きいほど速く終わる(DIVIDE方向。エネルギー消費量と同じ「数値が小さいほど有利」な指標として
+  扱った。もしMULTIPLY(roll倍 = 遅くなる)を意図していた場合は要修正)。
+  単純なgetterの戻り値を書き換えるだけなので、アイテム消失・複利増加等のリスクは無い。
+
+### Industrial Foregoing: 保留(新たな問題を発見)
+- IFの各機械(`LatexProcessingUnitConfig`等)のconfig値は、実際には`ForgeConfigSpec`の
+  `ConfigValue`ではなく、Titaniumライブラリ(`com.hrznstudio.titanium.config.AnnotationConfigManager`)
+  が`@ConfigVal`アノテーションを見てリフレクションで**別の`public static int`フィールドへコピーした
+  もの**を機械側のコードが直接参照している構造だと判明した。`ConfigMultiplier`は`ConfigValue`の
+  内部キャッシュ(`cachedValue`)だけを書き換える設計のため、このコピー後の静的フィールドには
+  反映されない可能性が高い。
+  → **これが事実なら、既に実装済みのIF機械のエネルギー消費量(1d100分の1)も実際には効いていない
+  可能性がある**(今回の「加工速度・成果物生成量」とは別の、既存実装の潜在バグ)。実機での動作確認
+  (config値を変えて実際に挙動が変わるか)がまだ出来ていないため、確定ではなく「要検証」として報告する。
+  本件の対応(Titaniumの同期タイミングへの追従、または機械ごとの個別Mixin)は本ラウンドでは未着手。
+- 上記の理由により、IFの「成果物生成量」も今回は見送り。Mekanismと異なり、IFは機種ごとに個別の
+  Tileクラスが`onFinish()`で直接ハードコードしており、Mekanismのような少数の共通クラス経由の
+  横断的対応ができない(機種の数だけ個別Mixinが必要になり、労力・リスクともに高い)。
+
+### 検証状況
+- `./gradlew compileJava`で`BUILD SUCCESSFUL`を確認(Mekanism/Createのjarを`libs/`に追加し
+  `compileOnly`として解決)。
+- 実機(`____vsmod`)での動作確認は環境都合(dev環境にはMekanism/Create等の実modが入っていないため
+  Mixinが素通りするだけで検証にならず、`runServer`での簡易確認もプロセス管理の都合で完遂できなかった)
+  により**未実施**。特にMekanismのリフレクションによるフィールド差し替え・Proxy経由の
+  `IInputHandler`ラップは机上では安全と判断したが、実際のアイテム増減が意図通りかは実機確認が必要。
