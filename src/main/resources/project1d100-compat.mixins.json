@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "package": "org.exampleZZZZZZZZZZZZZZZZZZZZZZZZ.project1d100.mixin.compat",
   "compatibilityLevel": "JAVA_8",
-  "refmap": "project1d100-compat.refmap.json",
+  "refmap": "project1d100.refmap.json",
   "mixins": [
     "InfinityNukeRadiusMixin",
     "InfinityNukeDetonateRerollMixin",

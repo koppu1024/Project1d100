@@ -122,8 +122,10 @@ minecraft {
 }
 
 mixin {
+    // 同じsourceSetに対してrefmapファイル名を2つ登録すると、片方にしかrefmapが
+    // 実際にコピーされず、もう片方がjarから欠落するMixinGradleの問題があったため、
+    // refmapは1つに統一し、project1d100-compat.mixins.jsonもこれを参照させる。
     add sourceSets.main, "${mod_id}.refmap.json"
-    add sourceSets.main, "${mod_id}-compat.refmap.json"
 
     config "${mod_id}.mixins.json"
     config "${mod_id}-compat.mixins.json"

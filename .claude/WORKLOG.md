@@ -292,3 +292,59 @@ MODが追加した分も含め「Attributeで指定できる全ての値」を�
   Mixinが素通りするだけで検証にならず、`runServer`での簡易確認もプロセス管理の都合で完遂できなかった)
   により**未実施**。特にMekanismのリフレクションによるフィールド差し替え・Proxy経由の
   `IInputHandler`ラップは机上では安全と判断したが、実際のアイテム増減が意図通りかは実機確認が必要。
+
+## CLIENT config修正の再発(実機への反映漏れ)(2026-12-30)
+
+`crash-2026-12-30_10.34.22-client.txt`(実際のファイル名はcrash-2026-12-29_10.34.22)で、
+12/27に修正したはずのCreate main/pause menuクラッシュ(`OpenConfigButtonHandler.onGuiInit`の
+`IndexOutOfBoundsException`)が再発。
+
+- 原因はバグの再発ではなく、**実機(`____vsmod/mods/`)の`project1d100-1.0-1d100.jar`が
+  12/26 20:46ビルドのままで、12/27の修正コミット(`12c134a`)より前のものを使い続けていた**こと。
+  今回は`ingameMenuConfigButtonRow`(デフォルト3)がroll=72で3×72=216となり、
+  `list.get(215)`(長さ5)で範囲外になったことを計算で確認し、原因の一致を確認した。
+- `./gradlew build`でcommit `f235806`まで含めて再ビルドし(`BUILD SUCCESSFUL`)、
+  `____vsmod/mods/project1d100-1.0-1d100.jar`を新しいものに差し替えた。
+- これにより、12/28に実装したMekanism(成果物生成量・資源消費割合)・Create(加工速度)の新機能が
+  **初めて対象MOD(Mekanism 10.4.16・Create 6.0.8)が実際に入っている環境に配置された**。
+  ただし実際にプレイしての動作確認はこちらでは行っておらず、ユーザー側でのプレイ確認が必要。
+- 教訓: ソース修正後は実機のjarを差し替えないと反映されない当たり前の話だが、今後も
+  「修正しました」と報告する際は実機への反映有無を明示する。
+
+## 重大バグ修正その4: refmap欠落によりゲームが起動すらしなくなっていた(2026-12-30)
+
+上記のjar差し替え直後、`logs/latest.log`を確認したところ、ゲームが**メインメニューにすら到達せず
+起動時にFATALクラッシュ**していることが発覚(crash-reportは生成されず、ログのみに記録される形)。
+
+### 原因
+```
+Mixin apply failed project1d100.mixins.json:BlockExplosionResistanceMixin -> net.minecraft.world.level.block.Block:
+InvalidInjectionException: ... could not find any targets matching 'getExplosionResistance()F' ... No refMap loaded.
+```
+- `project1d100.mixins.json`(本体の全ブロック耐爆性/硬度倍率化Mixin)が参照する
+  `project1d100.refmap.json`が、ビルドしたjarに**全く含まれていなかった**。
+- `build.gradle`の`mixin{}`ブロックで、同一sourceSetに対し`add sourceSets.main, "project1d100.refmap.json"`と
+  `add sourceSets.main, "project1d100-compat.refmap.json"`の2つを登録していたのが原因。MixinGradleが
+  生成する実体refmap(`compileJava-refmap.json`)は1つしか無く、2つの出力名を登録すると片方
+  (`-compat`側)にしかコピーされず、`project1d100.refmap.json`はjarから欠落する。
+- 発生時期は12/28、Mekanism/Create対応で`project1d100-compat.mixins.json`を追加した際に混入。
+  当時は`compileJava`の成功のみ確認して実機確認をしていなかったため見逃していた。
+
+### 修正
+- `project1d100-compat.mixins.json`の`"refmap"`を`project1d100-compat.refmap.json`→
+  `project1d100.refmap.json`に変更(compat側のMixinは全て`remap = false`の他MOD向けなので
+  refmapの中身自体は本体用と同じでも実害なし)。
+- `build.gradle`から`add sourceSets.main, "${mod_id}-compat.refmap.json"`の行を削除し、
+  refmapをsourceSetにつき1つに統一。
+- `./gradlew clean build`で再検証し、jarに`project1d100.refmap.json`が正しく1つだけ含まれる
+  ことを確認(`unzip -l`で存在確認、中身もBlockExplosionResistanceMixin/BlockStateBaseMixinの
+  正しいSRGマッピングを確認)。
+- 実機`____vsmod/mods/`に再度差し替え済み。
+
+### 検証状況
+- jarの中身(refmapファイルの有無・内容)は確認したが、**実際にゲームを起動して最後まで
+  立ち上がるかの確認はしていない**(GUIクライアントの起動確認はこちらでは行えないため)。
+  次回ユーザーが起動した際、今度こそメインメニューまで到達するか確認が必要。
+- 本バグはMekanism/Create対応(12/28)から今日まで3日間気づかれなかった潜在バグであり、
+  「コンパイル成功」と「実機で動く」は別物であることを改めて示す事例。今後、新しいcompat
+  mixin設定ファイルを追加する際はrefmap周りの構成変更に注意する。
